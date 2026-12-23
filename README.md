@@ -3,6 +3,10 @@
 This tree carries an experimental board-specific overlay for the JDCloud
 ZhaoYun BE6500. A successful build does not establish hardware bootability.
 
+[v84 测试版说明（中文）](releases/2026-12-15-wan-docker-v84/README.md) covers the WAN PHY
+reset change and optional Docker networking. This is a test upgrade for
+RE-CS-06, not a replacement for the v83 stock installation bundle.
+
 ## Current installation and recovery release
 
 Use the v83 stock-to-ImmortalWrt bundle. It includes the pinned JDCloud

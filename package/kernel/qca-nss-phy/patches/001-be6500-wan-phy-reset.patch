@@ -1,0 +1,75 @@
+Subject: [PATCH] net: phy: match the BE6500 WAN ADC latch sequence
+
+The stock driver selects the falling edge before resetting the copper PHY,
+then programs the 2.5G MSE threshold. Use the existing phylib/SSDK and MDIX
+resets, never reset during link polling. Keep the normal post-PCS tuning
+in config_init as well, including on paths that bypass the reset callback.
+A tuning error must not prevent the normal reset or disable 1G fallback.
+
+--- a/linux_std/qca8084/qca8084.c
++++ b/linux_std/qca8084/qca8084.c
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: ISC
+  */
+ 
++#include <linux/of.h>
+ #include <linux/sysfs.h>
+ #include "../qcom_phy_lib.h"
+ #include "../clock/qca8k_clk.h"
+@@ -432,6 +433,38 @@
+ 	return 0;
+ }
+ 
++static int qca8084_soft_reset(struct phy_device *phydev)
++{
++	int ret;
++
++	/* Physical WAN (MDIO 4), independent of the logical port role. */
++	if (phydev->mdio.addr != 4 || !of_machine_is_compatible("jdcloud,be6500"))
++		return genphy_soft_reset(phydev);
++
++	/* Hold the bus across the indirect address/data pair only. */
++	phy_lock_mdio_bus(phydev);
++	ret = __phy_write(phydev, QCA8084_DEBUG_ADDR, QCA8084_ADC_CLK_SEL);
++	if (!ret)
++		ret = __phy_modify(phydev, QCA8084_DEBUG_DATA,
++				   QCA8084_ADC_CLK_SEL_ACLK,
++				   FIELD_PREP(QCA8084_ADC_CLK_SEL_ACLK,
++					      QCA8084_ADC_CLK_SEL_ACLK_FALL));
++	phy_unlock_mdio_bus(phydev);
++	if (ret < 0)
++		phydev_warn(phydev, "BE6500 WAN: pre-reset ADC setup failed: %d\n", ret);
++
++	ret = genphy_soft_reset(phydev);
++	if (ret < 0)
++		return ret;
++
++	ret = phy_write_mmd(phydev, MDIO_MMD_PMAPMD, QCA8084_MSE_THRESHOLD,
++			    QCA8084_MSE_THRESHOLD_2P5G_VAL);
++	if (ret < 0)
++		phydev_warn(phydev, "BE6500 WAN: post-reset MSE setup failed: %d\n", ret);
++
++	return 0;
++}
++
+ static int qca8084_phy_mdix_ctrl_set(struct phy_device *phydev)
+ {
+ 	int ret;
+@@ -453,7 +486,7 @@
+ 	ret = phy_modify_changed(phydev, QCA8084_SPECIFIC_FUNCTION_CONTROL,
+ 		QCA8084_MDI_MASK, FIELD_PREP(QCA8084_MDI_MASK, val));
+ 	if (ret > 0) {
+-		ret = genphy_soft_reset(phydev);
++		ret = qca8084_soft_reset(phydev);
+ 		if (ret < 0)
+ 			return ret;
+ 	}
+@@ -927,7 +960,7 @@
+ 	.suspend		= genphy_suspend,
+ 	.resume			= genphy_resume,
+ 	.read_status		= qca8084_read_status,
+-	.soft_reset		= genphy_soft_reset,
++	.soft_reset		= qca8084_soft_reset,
+ 	.config_init		= qca8084_config_init,
+ 	.probe			= qca8084_probe,
+ 	.remove			= qca8084_remove,

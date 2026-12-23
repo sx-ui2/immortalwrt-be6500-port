@@ -99,6 +99,15 @@ define Device/jdcloud_be6500_usb_native
 	BOARD_NAME := jdcloud_be6500
 	SUPPORTED_DEVICES := jdcloud,be6500
 	DEVICE_PACKAGES += kmod-usb-phy-ipq5018 be6500-usb-autostart
+	DEVICE_PACKAGES += shadow-useradd
+	# QSDK's built-in bridge calls br_netfilter_run_hooks directly.
+	# Keep kmod-br-netfilter for its sysctls and opkg dependency, too.
+	# Stock feeds cannot supply kmods for the external QSDK kernel.
+	# Include the network dependencies of dockerd, not the daemon.
+	DEVICE_PACKAGES += \
+		kmod-veth kmod-br-netfilter kmod-tun \
+		kmod-ipt-nat kmod-ipt-nat6 kmod-ipt-physdev kmod-nf-ipvs \
+		kmod-ipt-extra iptables-mod-extra
 endef
 TARGET_DEVICES += jdcloud_be6500_usb_native
 
